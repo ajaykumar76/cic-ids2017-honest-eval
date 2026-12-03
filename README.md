@@ -1,32 +1,20 @@
 # How Much Do Random Splits Inflate ML Intrusion Detection Results? An Honest Evaluation on CIC-IDS2017
 
-
-
 A random forest scores **F1 = 0.9993** on CIC-IDS2017 with a standard random train/test split. Tested on attack families it has never seen, the same approach scores **F1 = 0.54**. This project measures that gap, compares random forest and XGBoost under three evaluation setups, and uses SHAP and feature ablation to check what the models actually rely on.
-
-
 
 ## Key findings
 
+1. **Random splits inflate results.** F1 falls from 0.9993 (random split) to 0.54 (train Mon-Wed, test Thu-Fri).
 
+2. **Detecting new attack types is hard.** On unseen families, recall was 37-38%. DDoS was partly caught (64%), while PortScan (0.4%), Bot (0%) and Infiltration (0%) were almost entirely missed.
 
-1\. **Random splits inflate results.** F1 falls from 0.9993 (random split) to 0.54 (train Mon-Wed, test Thu-Fri).
+3. **Known attacks in later traffic are detected well.** With an ordered split within each file, XGBoost reached F1 = 0.9906, though Heartbleed was missed entirely.
 
-2\. **Detecting new attack types is hard.** On unseen families, recall was 37-38%. DDoS was partly caught (64%), while PortScan (0.4%), Bot (0%) and Infiltration (0%) were almost entirely missed.
-
-3\. **Known attacks in later traffic are detected well.** With an ordered split within each file, XGBoost reached F1 = 0.9906, though Heartbleed was missed entirely.
-
-4\. **The model leans on lab-specific features.** `Destination Port` and TCP window features top the SHAP ranking. Removing them barely changes recall but raises the false positive rate about 20x (0.135% to 2.6%).
-
-
+4. **The model leans on lab-specific features.** `Destination Port` and TCP window features top the SHAP ranking. Removing them barely changes recall but raises the false positive rate about 20x (0.135% to 2.6%).
 
 ## Dataset and cleaning
 
-
-
 CIC-IDS2017 (Canadian Institute for Cybersecurity, UNB), `MachineLearningCSV` version: 8 CSV files of labeled network flows, captured over five days. Download from the [official page](https://www.unb.ca/cic/datasets/ids-2017.html).
-
-
 
 | Step | Rows affected |
 
@@ -42,23 +30,13 @@ CIC-IDS2017 (Canadian Institute for Cybersecurity, UNB), `MachineLearningCSV` ve
 
 | **Final dataset** | **2,498,185 rows, 70 features** |
 
-
-
 The classes are heavily imbalanced: benign traffic is 83% of flows, while Infiltration (36), Web Attack SQL Injection (21) and Heartbleed (11) have almost no samples.
-
-
 
 ![Flows per label](reports/label_counts.png)
 
-
-
 ## Experiments
 
-
-
 All models were trained with each class capped at 50,000 rows to keep training fast. Test sets are never sampled or capped, except in Experiment A.
-
-
 
 | Experiment | Train | Test | Purpose |
 
@@ -70,11 +48,7 @@ All models were trained with each class capped at 50,000 rows to keep training f
 
 | C. Ordered within files | first 70% of each file | last 30% of each file | Known attacks, later traffic, no shuffling |
 
-
-
 ### Results
-
-
 
 | Experiment | Model | Precision | Recall | F1 | False positive rate |
 
@@ -94,19 +68,11 @@ All models were trained with each class capped at 50,000 rows to keep training f
 
 | C. Ordered | XGBoost (weighted) | 0.9875 | 0.9749 | 0.9811 | 0.12% |
 
-
-
 \*Experiment A uses a capped sample (234,187 rows, of which 79% are attacks), so its false positive rate is not comparable to B and C, which use the full test data.
-
-
 
 XGBoost matched or beat random forest in both setups. Class weighting did not help. These are single runs with a fixed seed, so differences of a point or two should not be over-interpreted.
 
-
-
 ### Per-attack recall (random forest)
-
-
 
 | Attack | B. By day | C. Ordered |
 
@@ -134,27 +100,15 @@ XGBoost matched or beat random forest in both setups. Class weighting did not he
 
 | Heartbleed (11 flows) | not in test | 0.0% |
 
-
-
 Attack types appear in contiguous blocks, so Experiments B and C each leave out different attacks. Compare rows only where both columns have a value.
-
-
 
 ## What does the model rely on?
 
-
-
 ![SHAP summary](reports/shap_summary.png)
-
-
 
 The SHAP summary (XGBoost, Experiment C) ranks `Destination Port` first, followed by `Init_Win_bytes_forward`, `Bwd Packet Length Mean`, `Bwd Packet Length Min` and `Init_Win_bytes_backward`. Destination port and TCP window settings can reflect how the attack tools and machines were set up in the lab, not general attack behavior, so I tested how much the model depends on them.
 
-
-
 ### Ablation (XGBoost)
-
-
 
 | Split | Features removed | Precision | Recall | F1 | False positive rate |
 
@@ -172,15 +126,9 @@ The SHAP summary (XGBoost, Experiment C) ranks `Destination Port` first, followe
 
 | B. By day | Port, window sizes, min_seg_size | 0.9640 | 0.3764 | 0.5414 | 0.40% |
 
-
-
 **Interpretation.** Without these features the model still detects nearly all known attacks (recall 99.3%), so it is also using genuine flow behavior. But the lab-specific features are what keep false alarms low: removing them raises the false positive rate about 20x, which would be unusable in a real SOC. On unseen attacks, the effect is mixed and not monotonic. Correlated features can substitute for one another, so this ablation likely understates the true dependence.
 
-
-
 ## Limitations
-
-
 
 \- **Row order is a proxy for time.** This CSV version has no timestamps. Experiment C assumes rows are roughly chronological within each file. The label distribution supports blocks of contiguous attacks, but I could not verify true chronological order.
 
@@ -192,11 +140,7 @@ The SHAP summary (XGBoost, Experiment C) ranks `Destination Port` first, followe
 
 \- **Unseen-attack test is one specific split.** Attack families differ in difficulty, so Experiment B does not measure detection of new attacks in general.
 
-
-
 ## Future work
-
-
 
 \- Repeat with multiple random seeds and report mean and spread
 
@@ -206,11 +150,7 @@ The SHAP summary (XGBoost, Experiment C) ranks `Destination Port` first, followe
 
 \- Recompute the dataset with timestamps for a true time-based split
 
-
-
 ## How to run
-
-
 
 ```bash
 
@@ -222,13 +162,9 @@ pip install -r requirements.txt
 
 ```
 
+1. Download `MachineLearningCSV.zip` from the link above and extract the 8 CSVs into `data/raw/`.
 
-
-1\. Download `MachineLearningCSV.zip` from the link above and extract the 8 CSVs into `data/raw/`.
-
-2\. Run the scripts in order:
-
-
+2. Run the scripts in order:
 
 | Script | What it does |
 
@@ -250,14 +186,8 @@ pip install -r requirements.txt
 
 | `src/08_ablation.py` | Feature ablation |
 
-
-
 Requires Python 3.10+ and about 8 GB of RAM (developed on 16 GB).
 
-
-
 ## Reference
-
-
 
 Sharafaldin, I., Lashkari, A. H., Ghorbani, A. A. "Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization." ICISSP 2018.
